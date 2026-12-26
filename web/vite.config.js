@@ -32,7 +32,7 @@ const header = (current) => `
 const footer = `
   <footer>
     <p>Data: <a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">NYC Taxi and Limousine Commission trip records</a>, 2025. Pickups are trips that happened. People who gave up waiting are not in them.</p>
-    <p><a href="https://github.com/Tarankit-Baraik/Taxi-EDA">Code and documentation on GitHub</a></p>
+    <p><a href="https://github.com/Tarankit-Baraik/NYC-Taxi-Demand">Code and documentation on GitHub</a></p>
   </footer>`;
 
 /** The buttons beside a map. The year view has nothing to zoom, so CSS hides those. */
