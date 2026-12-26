@@ -1,13 +1,14 @@
 // Rebuilds every image the README uses, so its pictures and numbers stay tied to the project's own data.
 //   cd web && npm run build && npm run preview     serve the dashboard on :4173 first (or set SITE)
 //   node docs/readme/build.mjs                     needs Chrome, ffmpeg and web/node_modules
-//   node docs/readme/build.mjs results             one part only: banner | promo | button | results | shots | preview | strips | icons
+//   node docs/readme/build.mjs results             one part only: banner | promo | button | scenes | signs | receipt | results | shots | preview | strips
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { backSeat, cab, farSkyline, hourSkyline, scenes, street, strip } from "./city.mjs";
 
 const OUT = fileURLToPath(new URL(".", import.meta.url)), WEB = join(OUT, "../../web");
 const { chromium } = createRequire(join(WEB, "package.json"))("@playwright/test");
@@ -36,6 +37,19 @@ async function card(page, name, quality) {
 }
 /** Replace the page with our own markup. The site's font and colours stay. */
 const draw = (page, html) => page.evaluate((h) => { document.body.className = ""; document.body.innerHTML = h; return document.fonts.ready.then(() => {}); }, html);
+const svg = (width, height, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+/** Pictures of single elements, see-through around them. `list` is [[file name, html], ...]. */
+async function cutouts(list, css, quality = 92) {
+  const page = await open("/method/", 1280, 900);
+  await draw(page, `<style>html, body { background: none !important; margin: 0 } main { display: flex; flex-wrap: wrap; gap: 20px; align-items: start } ${css}</style><main>${list.map(([, html]) => `<div class="cut">${html}</div>`).join("")}</main>`);
+  await page.waitForTimeout(200);
+  const cuts = page.locator(".cut");
+  for (const [i, [name]] of list.entries()) {
+    await cuts.nth(i).screenshot({ path: join(TMP, `${name}.png`), omitBackground: true });
+    webp(join(TMP, `${name}.png`), name, quality);
+  }
+  await page.close();
+}
 async function goTo(page, date, hour) {
   await page.fill("#date", date);
   await page.dispatchEvent("#date", "change");
@@ -46,35 +60,63 @@ async function goTo(page, date, hour) {
 }
 const setHour = (page, hour) => page.$eval("#hour", (e, h) => { e.value = h; e.dispatchEvent(new Event("input", { bubbles: true })); }, hour);
 
+const ICONS = {
+  map: `<path d="m12 4 8 4-8 4-8-4z"/><path d="M4 8v7l8 4 8-4V8M12 12v7"/>`,
+  patterns: `<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>`,
+  records: `<path d="M6 4h12v16l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 20z"/><path d="M9 9h6M9 12.5h6"/>`,
+  model: `<circle cx="12" cy="6" r="2"/><circle cx="6.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/><path d="m11 7.8-3.6 8M13 7.8l3.6 8"/>`,
+  forecast: `<path d="M4 17.5 9 11l3.5 3L16 8.5"/><path d="m16 8.5 4-3.5" stroke-dasharray="1.5 2.8"/><path d="M4 20.5h16"/>`,
+  method: `<path d="M8 4 5 20M16 4l3 16M12 5v2.5M12 11v2.5M12 17v2.5"/>`,
+};
+
 const parts = {
-  // The dashboard's own map at the busiest hour of the year, with the headline where the side panel was.
+  // A street where every building is an hour of the busiest day, and a cab under it.
   async banner() {
-    const page = await open("/", 1280, 560, `
-      .hero { height: 560px !important; min-height: 0 !important } .hero::after, .hero .panel::before, .now::before { content: none !important }
-      .bar, .tools, .pin, .hero ~ *, footer { display: none !important }
-      .panel { position: absolute !important; grid-area: 1 / 1 / -1 / -1 !important } .panel.zone, .dock { opacity: 0 }
-      .panel.side { left: 0; top: 0; width: 440px; height: 560px; padding: 0 !important }
-      .panel.zone { left: 1530px; width: 10px } .dock { left: 0; top: 640px; height: 10px } /* the map's camera fits between these */
-      .copy { position: absolute; left: 56px; top: 50px; width: 470px } .copy img { display: block; width: 116px }
-      .copy h1 { margin-top: 34px; font-size: 55px; line-height: 1.03 } .copy p { position: absolute; top: 414px; width: 330px; color: #a9abb0; font-size: 15px; line-height: 1.5 }`);
-    await goTo(page, "2025-05-08", 18);
-    await page.evaluate(() => { document.querySelector(".panel.side").innerHTML = `<div class="copy"><img src="/art/logo.svg" alt="">
-      <h1>Where will New&nbsp;York need a&nbsp;taxi next?</h1><p>Each block is a taxi zone. The taller it stands, the more pickups. This is the busiest hour of 2025: Thursday, May&nbsp;8, 6&nbsp;pm.</p></div>`; });
+    const W = 1280, H = 650, base = 462, hours = json("map/2025-05-08").actual.map((zones) => zones.reduce((a, b) => a + b, 0)), peak = Math.max(...hours);
+    const clock = ["midnight", "6 am", "noon", "6 pm"].map((t, i) => `<span style="left:${(i * 6 + 0.5) * (W / 24)}px">${t}</span>`).join("");
+    const page = await open("/method/", W, H);
+    await draw(page, `<style>svg { position: absolute; inset: 0 } .copy { position: absolute; left: 56px; top: 44px } .copy img { display: block; width: 112px } h1 { margin-top: 26px; font-size: 56px; line-height: 1.03 }
+      .copy p { margin-top: 16px; width: 318px; color: #e6d8df; font-size: 16px; line-height: 1.42 } .hours span { position: absolute; top: ${base + 14}px; transform: translateX(-50%); font-size: 14px; font-weight: 600; color: #bdb8c6 }
+      .hours span:first-child { transform: none; left: 10px !important } .peak { position: absolute; right: ${W - 17 * (W / 24)}px; top: 40px; text-align: right; font-size: 15px; line-height: 1.3; color: #f3e6da } .peak b { display: block; font-size: 25px; color: #ffdf00 }</style>
+      ${svg(W, H, hourSkyline(hours, { width: W, base, tallest: 318, road: H }) + [520, 840, 1236].map((x) => street.lamp(x, base + 8, 74)).join("") + street.steam(560, base + 34)
+        + street.person(1062, base + 46, 0.92, "#0a0910", true) + street.person(1160, base + 14, 0.6, "#0a0910") + street.person(1178, base + 14, 0.58, "#0a0910") + street.person(700, base + 14, 0.6, "#0a0910")
+        + `<ellipse cx="292" cy="637" rx="218" ry="9" fill="#000" opacity=".6"/>` + street.beam(500, 575, 420, 34) + cab({ x: 76, y: 492, scale: 0.9 }))}
+      <div class="copy"><img src="/art/logo.svg" alt=""><h1>Where will New&nbsp;York<br>need a taxi next?</h1><p>Each building is one hour of Thursday, May&nbsp;8, 2025. The taller it is, the more pickups. 6&nbsp;pm was the busiest hour of the year.</p></div>
+      <div class="hours">${clock}</div><div class="peak"><b>${peak.toLocaleString("en-US")}</b>pickups at 6 pm</div>`);
     await card(page, "banner", 90);
   },
 
-  // Holds the place of the promo video until there is one.
+  // Holds the place of the promo video until there is one: the view from the back seat.
   async promo() {
-    const page = await open("/patterns/", 1280, 540, `
-      .bar, .study, footer, .chapter ~ * { display: none !important }
-      .chapter { height: 540px; padding: 58px 56px 0 !important; margin: 0; --orb-right: 15%; --orb-bottom: 50% }
-      .chapter h1 { max-width: none; font-size: 58px } .chapter p { margin-top: 14px; font-size: 20px }
-      .chapter .skyline { position: absolute; left: 0; bottom: 0; width: 100%; height: 300px; margin: 0 }`);
-    await page.evaluate(() => {
-      document.querySelector(".chapter h1").innerHTML = "The promo video<br>stops here soon";
-      document.querySelector(".chapter p").textContent = "Until then, take the live dashboard for a ride.";
-    });
+    const W = 1280, H = 640, page = await open("/method/", W, H);
+    await draw(page, `<style>svg { position: absolute; inset: 0 } h1 { position: absolute; left: 0; right: 0; top: 136px; text-align: center; font-size: 54px; line-height: 1.05; text-shadow: 0 2px 22px #000a }
+      .meter { position: absolute; left: 706px; top: 446px; width: 420px; height: 150px; border-radius: 16px; background: #08080b; box-shadow: inset 0 0 0 4px #3b3946; padding: 20px 26px } .meter p { font-size: 17px; color: #a9a6b5 }
+      .meter b { display: block; margin-top: 10px; padding: 8px 16px; border-radius: 8px; background: #250608; color: #ff4336; font-size: 33px; font-weight: 700 }</style>
+      ${svg(W, H, backSeat(W, H, farSkyline(W, 322, 21)))}<h1>The promo video<br>stops here soon</h1><div class="meter"><p>Until then, take the live dashboard for a ride</p><b>Fare: free</b></div>`);
     await card(page, "promo", 90);
+  },
+
+  // The three things that break a habit, as small street scenes.
+  async scenes() {
+    const miles = json("anomalies").largest.miles.toLocaleString("en-US");
+    await cutouts([["holiday", scenes.holiday()], ["broken", scenes.meter(miles)], ["quiet", scenes.quiet()]].map(([name, art]) => [`scene-${name}`, svg(400, 220, art)]), `.cut { width: 400px; height: 220px; border-radius: 16px; overflow: hidden } .cut svg { display: block }`);
+  },
+
+  // The dashboard's six pages as New York street signs.
+  async signs() {
+    await cutouts(["map", "patterns", "records", "model", "forecast", "method"].map((name) => [`sign-${name}`, `<svg viewBox="2 2 20 20" width="42" height="42">${ICONS[name]}</svg>${name[0].toUpperCase()}${name.slice(1)}`]),
+      `.cut { display: flex; align-items: center; justify-content: center; gap: 14px; width: 300px; height: 82px; border-radius: 12px; background: #00693e; box-shadow: inset 0 0 0 3px #00693e, inset 0 0 0 6px #fff; color: #fff; font-size: 35px; font-weight: 700 }
+       .cut svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }`, 95);
+  },
+
+  // The average ride as the slip of paper a meter prints.
+  async receipt() {
+    const { receipt } = json("economy"), usd = (v) => `$${v.toFixed(2)}`, edge = Array.from({ length: 21 }, (_, i) => `${100 - i * 5}% ${i % 2 ? "100%" : "calc(100% - 10px)"}`).join(", ");
+    await cutouts([["receipt", `<i></i><h2>The average ride</h2><p>New York, 2025<br>${receipt.miles.toFixed(1)} miles, ${Math.round(receipt.minutes)} minutes</p><dl>${receipt.lines.map(([name, v]) => `<div><dt>${name}</dt><dd>${usd(v)}</dd></div>`).join("")}</dl><div class="sum"><span>Total</span><span>${usd(receipt.total)}</span></div><p>Thank you for riding</p>`]],
+      `.cut { width: 380px; padding: 0 30px 34px; background: #fbf7ea; color: #1b1a17; clip-path: polygon(0 0, 100% 0, ${edge}) } .cut > * { font-family: "Courier New", monospace !important }
+       .cut i { display: block; height: 20px; margin: 0 -30px 24px; background: repeating-conic-gradient(#111 0 25%, #ffd400 0 50%) 0 0 / 20px 20px } .cut h2 { font-size: 27px; text-align: center; font-weight: 700; letter-spacing: -.03em; color: inherit } .cut p { margin: 10px 0; text-align: center; font-size: 17px; line-height: 1.45; color: #55514a }
+       .cut dl { margin: 16px 0 0; padding: 14px 0; border: dashed #8d8879; border-width: 2px 0 } .cut dl div, .sum { display: flex; justify-content: space-between; font-size: 16px; line-height: 1.85 } .cut dt, .cut dd { margin: 0; font: inherit; color: inherit }
+       .sum { margin: 12px 0 16px; font-size: 28px; font-weight: 700 }`);
   },
 
   // A link that looks like the light on a cab's roof.
@@ -94,7 +136,8 @@ const parts = {
     const { arms, horizons } = json("benchmark"), { rivals, luck } = json("diagnostics"), fares = json("anomalies").fare_check.models;
     const rival = (name) => { const r = rivals.find((x) => x.name === name); if (!r) throw new Error(`no rival "${name}"`); return r.wape; };
     const pct = (v) => `${v.toFixed(1)}%`, trips = (v) => v.toFixed(2), usd = (v) => `$${(Math.round(v * 100) / 100).toFixed(2)}`;
-    const bar = (v, max, text, who, kind = "") => `<div class="b"><i class="${kind}" style="width:${(v / max) * 300}px"></i><b>${text}</b><span>${who}</span></div>`;
+    const CAB = `<svg class="cab" width="46" height="17" viewBox="0 0 480 170">${cab()}</svg>`;
+    const bar = (v, max, text, who, kind = "") => `<div class="b"><i class="${kind}" style="width:${(v / max) * 300}px"></i>${kind === "m" ? CAB : ""}<b>${text}</b><span>${who}</span></div>`;
     const row = (title, sub, ...bars) => `<div class="r"><div><h3>${title}</h3><small>${sub}</small></div><div>${bars.join("")}</div></div>`;
     const miss = (v, who, kind) => bar(v, 46, pct(v), who, kind);
     const page = await open("/method/", 1280, 470);
@@ -105,14 +148,14 @@ const parts = {
       h3 { font-size: 17px; line-height: 1.25 } small { display: block; margin-top: 4px; font-size: 14.5px; line-height: 1.35; color: var(--soft) }
       .b { display: flex; align-items: center; gap: 10px; height: 30px; white-space: nowrap; font-size: 15px }
       .b i { height: 18px; background: #5f626a; border-radius: 0 4px 4px 0; flex: none } .b i.m { background: var(--accent-fill) } .b i.floor { background: none; box-shadow: inset 0 0 0 1.5px #92979f }
-      .b b { font-weight: 700; font-variant-numeric: tabular-nums } .b span { color: var(--soft) }
+      .b b { font-weight: 700; font-variant-numeric: tabular-nums } .b span { color: var(--soft) } .b .cab { flex: none; margin-left: -6px; overflow: visible }
       .key { position: absolute; left: 52px; bottom: 34px; display: flex; gap: 26px; font-size: 15px; color: var(--soft) } .key i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 9px; vertical-align: -2px }</style>
       <section><h2>Trips the forecast misses</h2><p>Lower is better, November and December 2025</p>
       ${row("One hour ahead", "Half the error of repeating last week", miss(horizons.h1.wape, "this model", "m"), miss(rival("Four weeks, scaled to the last hour"), "best simple rival"),
         miss(horizons.naive.wape, "same hour last week"), miss(luck.all, "a perfect forecast", "floor"))}
       ${row("One day ahead", "A third less error", miss(horizons.h24.wape, "this model", "m"), miss(rival("Average of four weeks"), "four-week average"), miss(horizons.naive.wape, "same hour last week"))}
       </section><section><h2>What cleaning the data does</h2><p>Lower is better, scored on unseen trips</p>
-      ${row("Demand forecast", "Strict cleaning hurts. Error in trips (RMSE)", bar(arms.count_aware.rmse, 23, trips(arms.count_aware.rmse), "only non-trips removed", "m"),
+      ${row("Demand forecast", "Strict cleaning hurts. Error in trips (RMSE)", bar(arms.count_aware.rmse, 23, trips(arms.count_aware.rmse), "non-trips removed", "m"),
         bar(arms.raw.rmse, 23, trips(arms.raw.rmse), "raw records"), bar(arms.strict.rmse, 23, trips(arms.strict.rmse), "all flagged removed"))}
       ${row("Fare model", "Cleaning is essential. Average miss per trip", bar(fares.filtered.mae, 23, usd(fares.filtered.mae), "clean trips", "m"), bar(fares.raw.mae, 23, usd(fares.raw.mae), "raw records"))}
       </section><div class="key"><span><i style="background:var(--accent-fill)"></i>This project</span><span><i style="background:#5f626a"></i>Alternative</span><span><i style="box-shadow:inset 0 0 0 1.5px #92979f"></i>Limit set by chance</span></div>`);
@@ -167,31 +210,13 @@ const parts = {
     ffmpeg("-i", join(dir, `${18 * frames + frames - 1}.png`.padStart(7, "0")), "-vf", "scale=1080:-2:flags=lanczos", "-c:v", "libwebp", "-quality", "86", join(OUT, "preview-still.webp"));
   },
 
-  // A taxi's checker stripe that is also data: four columns an hour, midnight to midnight, stronger for more pickups.
+  // Strips between sections. The road is data: four checkers an hour, midnight to midnight, stronger for more pickups.
   strips() {
     const week = json("eda").hour_by_weekday, max = Math.max(...week.flat());
-    ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].forEach((day, d) => {
-      const hours = week[d].map((v, h) => `<path fill-opacity="${(0.1 + (0.9 * v) / max).toFixed(2)}" d="${[0, 1, 2, 3].map((c) => `M${(h * 4 + c) * 10} ${(c % 2) * 10}h10v10h-10z`).join("")}"/>`);
-      writeFileSync(join(OUT, `strip-${day}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 20" fill="#f5b400">${hours.join("")}</svg>\n`);
-    });
-  },
-
-  // Black line icons on a taxi-yellow plate, so they read on white and on black.
-  icons() {
-    mkdirSync(join(OUT, "icons"), { recursive: true });
-    const set = {
-      map: `<path d="m12 4 8 4-8 4-8-4z"/><path d="M4 8v7l8 4 8-4V8M12 12v7"/>`,
-      patterns: `<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>`,
-      records: `<path d="M6 4h12v16l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 20z"/><path d="M9 9h6M9 12.5h6"/>`,
-      model: `<circle cx="12" cy="6" r="2"/><circle cx="6.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/><path d="m11 7.8-3.6 8M13 7.8l3.6 8"/>`,
-      forecast: `<path d="M4 17.5 9 11l3.5 3L16 8.5"/><path d="m16 8.5 4-3.5" stroke-dasharray="1.5 2.8"/><path d="M4 20.5h16"/>`,
-      method: `<path d="M8 4 5 20M16 4l3 16M12 5v2.5M12 11v2.5M12 17v2.5"/>`,
-      holiday: `<rect x="4.5" y="6" width="15" height="13.5" rx="2"/><path d="M4.5 10.5h15M8.5 4v3.5M15.5 4v3.5M10 13.5l4 3.5M14 13.5 10 17"/>`,
-      broken: `<path d="M12 4.5 20.5 19h-17z"/><path d="M12 10v4M12 16.4v.1"/>`,
-      empty: `<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5z"/><path d="M14 14h5v5h-5z" stroke-dasharray="1.5 2.6"/>`,
-    };
-    for (const [name, body] of Object.entries(set)) writeFileSync(join(OUT, "icons", `${name}.svg`),
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="-6" y="-6" width="36" height="36" rx="9" fill="#ffdf00" stroke="none"/>${body}</svg>\n`);
+    const stops = { mon: "midtown", tue: "bridge", wed: "brownstones", thu: "timesSquare", fri: "park", sat: "eastVillage", sun: "airport" };
+    Object.entries(stops).forEach(([day, place], d) => writeFileSync(join(OUT, `strip-${day}.svg`), strip(place, week[d], max, 40 + d)));
+    // XGBoost has no public logo, so the table of tools borrows the sign of the Model page.
+    writeFileSync(join(OUT, "xgboost.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 20 20" fill="none" stroke="#C48600" stroke-width="2.4" stroke-linecap="round">${ICONS.model}</svg>\n`);
   },
 };
 
