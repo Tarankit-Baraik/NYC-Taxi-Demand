@@ -1,4 +1,4 @@
-<a href="https://nyc-taxi-demand.vercel.app"><img src="docs/readme/banner.webp" width="100%" alt="Taxi. Where will New York need a taxi next? A yellow cab drives past a skyline at dusk. Each building is one hour of Thursday, May 8, 2025, and the taller it is, the more pickups. The tallest is 6 pm with 13,778, the busiest hour of the year."></a>
+<a href="https://nyc-taxi-demand.vercel.app"><img src="docs/readme/banner.webp" width="100%" alt="Taxi. Where will New York need a taxi next? A 3-D map of New York's taxi zones at the busiest hour of 2025, Thursday, May 8, 6 pm. The taller a zone stands, the more pickups it has. Manhattan and the two airports tower over the rest."></a>
 
 <div align="center">
 

@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { backSeat, cab, farSkyline, hourSkyline, scenes, street, strip } from "./city.mjs";
+import { backSeat, cab, farSkyline, scenes, strip } from "./city.mjs";
 
 const OUT = fileURLToPath(new URL(".", import.meta.url)), WEB = join(OUT, "../../web");
 const { chromium } = createRequire(join(WEB, "package.json"))("@playwright/test");
@@ -70,19 +70,19 @@ const ICONS = {
 };
 
 const parts = {
-  // A street where every building is an hour of the busiest day, and a cab under it.
+  // The dashboard's own map at the busiest hour of the year, with the headline where the side panel was.
   async banner() {
-    const W = 1280, H = 650, base = 462, hours = json("map/2025-05-08").actual.map((zones) => zones.reduce((a, b) => a + b, 0)), peak = Math.max(...hours);
-    const clock = ["midnight", "6 am", "noon", "6 pm"].map((t, i) => `<span style="left:${(i * 6 + 0.5) * (W / 24)}px">${t}</span>`).join("");
-    const page = await open("/method/", W, H);
-    await draw(page, `<style>svg { position: absolute; inset: 0 } .copy { position: absolute; left: 56px; top: 44px } .copy img { display: block; width: 112px } h1 { margin-top: 26px; font-size: 56px; line-height: 1.03 }
-      .copy p { margin-top: 16px; width: 318px; color: #e6d8df; font-size: 16px; line-height: 1.42 } .hours span { position: absolute; top: ${base + 14}px; transform: translateX(-50%); font-size: 14px; font-weight: 600; color: #bdb8c6 }
-      .hours span:first-child { transform: none; left: 10px !important } .peak { position: absolute; right: ${W - 17 * (W / 24)}px; top: 40px; text-align: right; font-size: 15px; line-height: 1.3; color: #f3e6da } .peak b { display: block; font-size: 25px; color: #ffdf00 }</style>
-      ${svg(W, H, hourSkyline(hours, { width: W, base, tallest: 318, road: H }) + [520, 840, 1236].map((x) => street.lamp(x, base + 8, 74)).join("") + street.steam(560, base + 34)
-        + street.person(1062, base + 46, 0.92, "#0a0910", true) + street.person(1160, base + 14, 0.6, "#0a0910") + street.person(1178, base + 14, 0.58, "#0a0910") + street.person(700, base + 14, 0.6, "#0a0910")
-        + `<ellipse cx="292" cy="637" rx="218" ry="9" fill="#000" opacity=".6"/>` + street.beam(500, 575, 420, 34) + cab({ x: 76, y: 492, scale: 0.9 }))}
-      <div class="copy"><img src="/art/logo.svg" alt=""><h1>Where will New&nbsp;York<br>need a taxi next?</h1><p>Each building is one hour of Thursday, May&nbsp;8, 2025. The taller it is, the more pickups. 6&nbsp;pm was the busiest hour of the year.</p></div>
-      <div class="hours">${clock}</div><div class="peak"><b>${peak.toLocaleString("en-US")}</b>pickups at 6 pm</div>`);
+    const page = await open("/", 1280, 560, `
+      .hero { height: 560px !important; min-height: 0 !important } .hero::after, .hero .panel::before, .now::before { content: none !important }
+      .bar, .tools, .pin, .hero ~ *, footer { display: none !important }
+      .panel { position: absolute !important; grid-area: 1 / 1 / -1 / -1 !important } .panel.zone, .dock { opacity: 0 }
+      .panel.side { left: 0; top: 0; width: 440px; height: 560px; padding: 0 !important }
+      .panel.zone { left: 1530px; width: 10px } .dock { left: 0; top: 640px; height: 10px } /* the map's camera fits between these */
+      .copy { position: absolute; left: 56px; top: 50px; width: 470px } .copy img { display: block; width: 116px }
+      .copy h1 { margin-top: 34px; font-size: 55px; line-height: 1.03 } .copy p { position: absolute; top: 414px; width: 330px; color: #a9abb0; font-size: 15px; line-height: 1.5 }`);
+    await goTo(page, "2025-05-08", 18);
+    await page.evaluate(() => { document.querySelector(".panel.side").innerHTML = `<div class="copy"><img src="/art/logo.svg" alt="">
+      <h1>Where will New&nbsp;York need a&nbsp;taxi next?</h1><p>Each block is a taxi zone. The taller it stands, the more pickups. This is the busiest hour of 2025: Thursday, May&nbsp;8, 6&nbsp;pm.</p></div>`; });
     await card(page, "banner", 90);
   },
 
