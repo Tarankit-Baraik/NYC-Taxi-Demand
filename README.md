@@ -367,8 +367,8 @@ Each record counts once, under the first check it fails. The source holds 48.7 m
 The results are in the repository, so the dashboard needs only Node 20.19 or newer:
 
 ```bash
-git clone https://github.com/Tarankit-Baraik/Taxi-EDA.git
-cd Taxi-EDA/web
+git clone https://github.com/Tarankit-Baraik/NYC_Taxi_Demand.git
+cd NYC_Taxi_Demand/web
 npm install
 npm run dev
 ```
