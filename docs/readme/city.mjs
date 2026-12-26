@@ -45,22 +45,6 @@ function tower(x, base, w, h, { roof = 0, wall = "#1b1d2b", light = "#ffc83d", g
 }
 
 const lamp = (x, base, h = 62, colour = "#0b0c12") => `<path d="M${x} ${base}V${base - h}q0-9 9-9h9" fill="none" stroke="${colour}" stroke-width="3"/><ellipse cx="${x + 22}" cy="${base - h - 7}" rx="7" ry="3.5" fill="#ffe9a0"/>`;
-const person = (x, base, s, fill, hail) => `<g transform="translate(${x} ${base}) scale(${s})" fill="none" stroke="${fill}" stroke-linecap="round" stroke-width="7"><circle cx="0" cy="-58" r="6.5" fill="${fill}" stroke="none"/><path d="M0-45V-25" stroke-width="13"/><path d="M-3-22-5-2M3-22 6-2M-5-45-9-28"/><path d="${hail ? "M5-46 16-60 21-76" : "M5-45 9-28"}" stroke-width="5"/></g>`;
-const steam = (x, base) => `${range(6).map((i) => rect(x, base - 14 * (i + 1), 24, 14, i % 2 ? "#f4f1ea" : "#ff6a1f")).join("")}<g fill="#fff" filter="url(#soft)"><ellipse cx="${x + 18}" cy="${base - 104}" rx="17" ry="14" opacity=".5"/><ellipse cx="${x + 34}" cy="${base - 134}" rx="25" ry="18" opacity=".34"/><ellipse cx="${x + 62}" cy="${base - 170}" rx="36" ry="22" opacity=".2"/></g>`;
-const beam = (x, y, w, h) => `<path d="M${x} ${y}L${x + w} ${y - h * 0.35}V${y + h}L${x} ${y + 9}Z" fill="url(#beam)" filter="url(#soft)"/>`;
-export const street = { lamp, person, steam, beam };
-
-/** The banner's street: one building an hour, as tall as that hour's pickups. */
-export function hourSkyline(hours, { width, base, tallest, road }) {
-  const next = dice(77), max = Math.max(...hours), w = width / 24, roofs = [0, 4, 0, 1, 0, 4, 1, 3, 0, 1, 4, 0, 1, 3, 1, 0, 5, 1, 2, 1, 5, 4, 3, 0];
-  const front = hours.map((v, h) => tower(h * w + 1.5, base, w - 3, (v / max) * tallest, { roof: roofs[h], wall: h % 2 ? "#14141f" : "#1e1c2b", glow: 0.2 + (0.55 * v) / max, next })).join("");
-  const dash = range(16).map((i) => rect(i * 88 - 20, base + (road - base) * 0.47, 46, 4, "#ffd400", 'opacity=".75"')).join("");
-  return `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#07060f"/><stop offset=".42" stop-color="#2a1030"/><stop offset=".72" stop-color="#8c2d3c"/><stop offset="1" stop-color="#ff9a3d"/></linearGradient>
-    <linearGradient id="tar" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#26242e"/><stop offset="1" stop-color="#0c0c11"/></linearGradient>
-    <linearGradient id="beam"><stop stop-color="#fff3b0" stop-opacity=".62"/><stop offset="1" stop-color="#fff3b0" stop-opacity="0"/></linearGradient><filter id="soft"><feGaussianBlur stdDeviation="7"/></filter></defs>
-    ${rect(0, 0, width, base, "url(#sky)")}<circle cx="${width * 0.93}" cy="96" r="34" fill="#fff4cf"/><circle cx="${width * 0.93}" cy="96" r="56" fill="#fff4cf" opacity=".1"/>${front}
-    ${rect(0, base, width, 9, "#6d6874")}${rect(0, base + 9, width, road - base - 9, "url(#tar)")}${dash}`;
-}
 
 /** Plain dark skyline for a window. */
 export const farSkyline = (width, base, seed) => { const next = dice(seed); return range(34).map((i) => tower(i * (width / 34), base, width / 34 + 1, 24 + next() * 40 + 62 * Math.min(1, (Math.abs(i - 16.5) / 12) ** 3), { roof: Math.floor(next() * 6), wall: i % 2 ? "#17121f" : "#201729", glow: 0.3, next })).join(""); };
