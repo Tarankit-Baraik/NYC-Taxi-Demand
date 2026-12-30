@@ -24,7 +24,7 @@
   4. Delete docs/readme/promo.webp and the "promo" part of docs/readme/build.mjs, with backSeat and farSkyline in city.mjs.
 -->
 
-<a href="https://nyc-taxi-demand.vercel.app"><img src="docs/readme/promo.webp" width="100%" alt="The view from the back seat of a cab, with the skyline in the windscreen: the promo video stops here soon. Until then, take the live dashboard for a ride. Fare: free."></a>
+https://github.com/user-attachments/assets/f632c293-84ed-43ae-9a21-4b6bbef4878c
 
 <img src="docs/readme/strip-tue.svg" width="100%" alt="">
 
